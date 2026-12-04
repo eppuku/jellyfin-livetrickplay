@@ -9,7 +9,7 @@ description: >
   Generates timeline scrubbing thumbnails on playback start instead of background library scans,
   serving frames live as they are decoded into an LRU-capped cache with sparse byte-range seeking
   for large 4K Remuxes.
-owner: "LiveTrickplay"
+owner: "eppuku"
 category: "General"
 artifacts:
   - "Jellyfin.Plugin.LiveTrickplay.dll"

@@ -25,17 +25,38 @@ Instead of scanning your library in the background and waiting for full 10x10 sp
 
 ## Installation
 
-### Manual install (from release or local build)
+### 1. Install Required Dependency
 
-1. Download `Jellyfin.Plugin.LiveTrickplay.dll` from Releases (or build from source below).
+LiveTrickplay requires the **[Jellyfin JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector)** plugin to render seekbar previews in Jellyfin Web and Jellyfin Desktop.
+
+1. In Jellyfin, go to **Dashboard** > **Plugins** > **Catalog** > **⚙️** (Repositories).
+2. Click **+** and add the JavaScript Injector repository:
+   ```text
+   https://raw.githubusercontent.com/n00bcodr/jellyfin-plugins/main/manifest.json
+   ```
+3. Go to **Catalog**, install **JavaScript Injector**, and restart Jellyfin.
+
+### 2. Install LiveTrickplay (Plugin Catalog)
+
+1. In Jellyfin, go to **Dashboard** > **Plugins** > **Catalog** > **⚙️** (Repositories).
+2. Click **+**, give it a name (e.g. `LiveTrickplay`), and set **Repository URL** to:
+   ```text
+   https://raw.githubusercontent.com/eppuku/jellyfin-livetrickplay/main/manifest.json
+   ```
+3. Click **Save**.
+4. Go to the **Catalog** tab, find **LiveTrickplay**, and click **Install**.
+5. **Restart** your Jellyfin server.
+6. Open **Dashboard** > **Plugins** > **LiveTrickplay** to configure your cache directory and settings, then refresh your browser (or restart Jellyfin Desktop).
+
+### Manual Install (Alternative)
+
+1. Download `Jellyfin.Plugin.LiveTrickplay.dll` from [Releases](https://github.com/eppuku/jellyfin-livetrickplay/releases) (or build from source below).
 2. Copy the DLL into your Jellyfin plugins directory:
    ```bash
    mkdir -p /path/to/jellyfin/config/plugins/LiveTrickplay
    cp Jellyfin.Plugin.LiveTrickplay.dll /path/to/jellyfin/config/plugins/LiveTrickplay/
    ```
-3. Restart Jellyfin.
-4. Open **Dashboard -> Plugins -> LiveTrickplay** to adjust settings (for example, setting a custom cache directory).
-5. Refresh your browser (or restart Jellyfin Desktop) so JavaScript Injector loads the registered `LiveTrickplay Seekbar Preview` script.
+3. Restart Jellyfin and refresh your browser.
 
 ## Configuration
 

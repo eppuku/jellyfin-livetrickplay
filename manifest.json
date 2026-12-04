@@ -1,0 +1,11 @@
+[
+  {
+    "guid": "7e4c1b8a-3f2d-4c9a-9b61-8d2e5f0a4c73",
+    "name": "LiveTrickplay",
+    "description": "On-demand, progressive timeline scrubbing previews intended for Gelato and other remote, debrid, or multi-version Jellyfin libraries.",
+    "overview": "On-demand, progressive scrubbing previews for Gelato and remote/debrid Jellyfin libraries.",
+    "owner": "eppuku",
+    "category": "General",
+    "versions": []
+  }
+]

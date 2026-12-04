@@ -26,11 +26,35 @@ jobs:
 
       - name: Package Plugin Zip
         if: startsWith(github.ref, 'refs/tags/v')
+        id: pkg
         run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          if [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            VER="${VER}.0"
+          fi
+          ZIP="Jellyfin.Plugin.LiveTrickplay_${VER}.zip"
           mkdir -p dist
           cp bin/Release/net10.0/Jellyfin.Plugin.LiveTrickplay.dll dist/
-          cd dist
-          zip -r ../Jellyfin.Plugin.LiveTrickplay_${GITHUB_REF_NAME}.zip Jellyfin.Plugin.LiveTrickplay.dll
+          cat > dist/meta.json <<EOF
+          {
+            "guid": "7e4c1b8a-3f2d-4c9a-9b61-8d2e5f0a4c73",
+            "name": "LiveTrickplay",
+            "description": "On-demand, progressive timeline scrubbing previews intended for Gelato and other remote, debrid, or multi-version Jellyfin libraries.",
+            "overview": "On-demand, progressive scrubbing previews for Gelato and remote/debrid Jellyfin libraries.",
+            "owner": "eppuku",
+            "category": "General",
+            "version": "${VER}",
+            "targetAbi": "12.4.0.0",
+            "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          }
+          EOF
+          (cd dist && zip -r "../${ZIP}" Jellyfin.Plugin.LiveTrickplay.dll meta.json)
+          CHECKSUM=$(md5sum "${ZIP}" | awk '{print $1}')
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "zip=${ZIP}" >> "$GITHUB_OUTPUT"
+          echo "checksum=${CHECKSUM}" >> "$GITHUB_OUTPUT"
+          echo "timestamp=$(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -38,5 +62,47 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            Jellyfin.Plugin.LiveTrickplay_${{ github.ref_name }}.zip
+            ${{ steps.pkg.outputs.zip }}
             bin/Release/net10.0/Jellyfin.Plugin.LiveTrickplay.dll
+
+      - name: Update manifest.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = "manifest.json"
+          with open(path, "r", encoding="utf-8") as f:
+              data = json.load(f)
+          ver = os.environ["PKG_VERSION"]
+          zip_name = os.environ["PKG_ZIP"]
+          checksum = os.environ["PKG_CHECKSUM"]
+          timestamp = os.environ["PKG_TIMESTAMP"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          entry = {
+              "version": ver,
+              "changelog": f"Release {tag}",
+              "targetAbi": "12.4.0.0",
+              "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
+              "checksum": checksum,
+              "timestamp": timestamp,
+          }
+          versions = [v for v in data[0].get("versions", []) if v.get("version") != ver]
+          versions.insert(0, entry)
+          data[0]["versions"] = versions
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          git add manifest.json
+          git commit -m "chore: update manifest.json for ${GITHUB_REF_NAME}" || exit 0
+          git push origin main
+        env:
+          PKG_VERSION: ${{ steps.pkg.outputs.version }}
+          PKG_ZIP: ${{ steps.pkg.outputs.zip }}
+          PKG_CHECKSUM: ${{ steps.pkg.outputs.checksum }}
+          PKG_TIMESTAMP: ${{ steps.pkg.outputs.timestamp }}
