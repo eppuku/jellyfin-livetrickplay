@@ -1,6 +1,6 @@
 # Jellyfin LiveTrickplay
 
-On-demand, progressive timeline scrubbing previews for Jellyfin 12.x, intended primarily for use with the **Gelato** plugin (as well as other remote, debrid, `.strm`, and multi-version libraries) where library-wide Trickplay scanning is slow or risks CDN/API rate limits.
+On-demand, progressive timeline scrubbing previews for Jellyfin 12.x, intended primarily for use with the **[Gelato](https://github.com/lostb1t/Gelato)** plugin (as well as other remote, debrid, `.strm`, and multi-version libraries) where library-wide Trickplay scanning is slow or risks CDN/API rate limits.
 
 Instead of scanning your library in the background and waiting for full 10x10 sprite sheets to finish, LiveTrickplay extracts thumbnails only when someone starts watching and serves each frame as soon as it hits disk.
 
