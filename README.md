@@ -10,7 +10,7 @@ Instead of scanning your library in the background and waiting for full 10x10 sp
 - **Live progressive previews:** Frames appear on the seekbar as `ffmpeg` generates them, without reloading the player.
 - **Resume-aware generation:** Resuming mid-episode generates frames from your current timestamp forward first, then backfills the beginning.
 - **Shared per-item cache:** Keys previews by Jellyfin `ItemId` (one set of thumbnails per movie or episode across all media versions) with automatic LRU eviction.
-- **Custom cache directory:** Store thumbnails on a secondary data drive to keep SSD usage low (~2 MB per 1-hour episode).
+- **Custom cache directory:** Store thumbnails on a secondary data drive to keep SSD usage low (~2 MB per 1-hour).
 - **Adaptive Remux speed boost:**
   - Standard files (< 20 GB): single sequential `ffmpeg` `-skip_frame nokey` pass (one HTTP connection, minimal CDN load).
   - Large 4K Remuxes (>= 20 GB): sparse HTTP byte-range `-ss` seeking with a configurable worker cap (default 3) to avoid pulling the entire file.
@@ -73,6 +73,10 @@ The compiled plugin DLL is written to:
 ```text
 bin/Release/net10.0/Jellyfin.Plugin.LiveTrickplay.dll
 ```
+
+## AI Disclosure
+
+This plugin (C# backend, frontend JavaScript, and documentation) was written with the assistance of an AI/LLM coding agent and tested live against a Jellyfin 12.4 server with Gelato. Review the source before deploying in production.
 
 ## License
 
