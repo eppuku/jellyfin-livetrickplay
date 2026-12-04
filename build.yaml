@@ -1,0 +1,17 @@
+---
+name: "LiveTrickplay"
+guid: "7e4c1b8a-3f2d-4c9a-9b61-8d2e5f0a4c73"
+version: "1.0.0.0"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+overview: "On-demand, progressive scrubbing previews intended for Gelato and other remote/debrid Jellyfin libraries."
+description: >
+  Generates timeline scrubbing thumbnails on playback start instead of background library scans,
+  serving frames live as they are decoded into an LRU-capped cache with sparse byte-range seeking
+  for large 4K Remuxes.
+owner: "LiveTrickplay"
+category: "General"
+artifacts:
+  - "Jellyfin.Plugin.LiveTrickplay.dll"
+changelog: >
+  Initial release.

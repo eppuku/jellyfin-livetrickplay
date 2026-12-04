@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>LiveTrickplay</title>
+</head>
+<body>
+    <div id="LiveTrickplayConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+        <div data-role="content">
+            <div class="content-primary">
+                <form id="LiveTrickplayConfigForm">
+                    <div class="sectionTitleContainer flex align-items-center">
+                        <h2 class="sectionTitle">LiveTrickplay Settings</h2>
+                    </div>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="EnableOnPlaybackStart" type="checkbox" is="emby-checkbox" />
+                            <span>Generate previews automatically on playback start</span>
+                        </label>
+                        <div class="fieldDescription">Never scans your library in the background. Only generates frames for the item currently being played.</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="CacheDirectory">Cache Directory (optional)</label>
+                        <input id="CacheDirectory" type="text" is="emby-input" placeholder="Leave empty for Jellyfin default cache path" />
+                        <div class="fieldDescription">Point this to your larger data drive (e.g. /mnt/data/jellyfin-trickplay) to save SSD space.</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="MaxCacheSizeMB">Max Cache Size (MB)</label>
+                        <input id="MaxCacheSizeMB" type="number" is="emby-input" min="128" step="128" />
+                        <div class="fieldDescription">Oldest-accessed items are evicted automatically when this limit is exceeded (~2 MB per 1h episode).</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="IntervalSeconds">Frame Interval (seconds)</label>
+                        <input id="IntervalSeconds" type="number" is="emby-input" min="2" max="60" />
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="ThumbnailWidth">Thumbnail Width (px)</label>
+                        <input id="ThumbnailWidth" type="number" is="emby-input" min="160" max="640" step="16" />
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="JpegQuality">JPEG Quality (2 = best, 15 = smallest)</label>
+                        <input id="JpegQuality" type="number" is="emby-input" min="2" max="20" />
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RemuxSeekThresholdGB">Sparse Seek Threshold (GB)</label>
+                        <input id="RemuxSeekThresholdGB" type="number" is="emby-input" min="1" step="1" />
+                        <div class="fieldDescription">Files at or above this size (e.g. 20 GB+ 4K Remuxes) use sparse byte-range seeking instead of reading the whole file.</div>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="RemuxSeekConcurrency">Sparse Seek Workers</label>
+                        <input id="RemuxSeekConcurrency" type="number" is="emby-input" min="1" max="6" />
+                        <div class="fieldDescription">Parallel seek workers for large Remuxes. Keep at 2-3 to stay gentle on remote/debrid CDNs.</div>
+                    </div>
+
+                    <div class="selectContainer">
+                        <label class="selectLabel" for="HardwareAcceleration">Hardware Acceleration</label>
+                        <select is="emby-select" id="HardwareAcceleration" class="emby-select-withcolor emby-select">
+                            <option value="Auto">Auto (match Jellyfin encoding settings)</option>
+                            <option value="Vaapi">VAAPI (Intel / AMD iGPU)</option>
+                            <option value="Qsv">Intel QSV</option>
+                            <option value="Nvenc">NVIDIA NVDEC</option>
+                            <option value="None">Software (CPU only)</option>
+                        </select>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="CancelGraceSeconds">Cancel Grace Period (seconds)</label>
+                        <input id="CancelGraceSeconds" type="number" is="emby-input" min="0" max="300" />
+                        <div class="fieldDescription">Wait this long after playback stops before cancelling an unfinished generation job.</div>
+                    </div>
+
+                    <div>
+                        <button is="emby-button" type="submit" class="raised button-submit block emby-button">
+                            <span>Save</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <script type="text/javascript">
+            (function () {
+                const pluginId = '7e4c1b8a-3f2d-4c9a-9b61-8d2e5f0a4c73';
+                const page = document.querySelector('#LiveTrickplayConfigPage');
+
+                page.addEventListener('pageshow', function () {
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        document.querySelector('#EnableOnPlaybackStart').checked = config.EnableOnPlaybackStart !== false;
+                        document.querySelector('#CacheDirectory').value = config.CacheDirectory || '';
+                        document.querySelector('#MaxCacheSizeMB').value = config.MaxCacheSizeMB || 2048;
+                        document.querySelector('#IntervalSeconds').value = config.IntervalSeconds || 10;
+                        document.querySelector('#ThumbnailWidth').value = config.ThumbnailWidth || 320;
+                        document.querySelector('#JpegQuality').value = config.JpegQuality || 7;
+                        document.querySelector('#RemuxSeekThresholdGB').value = config.RemuxSeekThresholdGB || 20;
+                        document.querySelector('#RemuxSeekConcurrency').value = config.RemuxSeekConcurrency || 3;
+                        document.querySelector('#HardwareAcceleration').value = config.HardwareAcceleration || 'Auto';
+                        document.querySelector('#CancelGraceSeconds').value = config.CancelGraceSeconds ?? 15;
+                        Dashboard.hideLoadingMsg();
+                    });
+                });
+
+                document.querySelector('#LiveTrickplayConfigForm').addEventListener('submit', function (e) {
+                    e.preventDefault();
+                    Dashboard.showLoadingMsg();
+                    ApiClient.getPluginConfiguration(pluginId).then(function (config) {
+                        config.EnableOnPlaybackStart = document.querySelector('#EnableOnPlaybackStart').checked;
+                        config.CacheDirectory = document.querySelector('#CacheDirectory').value.trim();
+                        config.MaxCacheSizeMB = parseInt(document.querySelector('#MaxCacheSizeMB').value, 10) || 2048;
+                        config.IntervalSeconds = parseInt(document.querySelector('#IntervalSeconds').value, 10) || 10;
+                        config.ThumbnailWidth = parseInt(document.querySelector('#ThumbnailWidth').value, 10) || 320;
+                        config.JpegQuality = parseInt(document.querySelector('#JpegQuality').value, 10) || 7;
+                        config.RemuxSeekThresholdGB = parseFloat(document.querySelector('#RemuxSeekThresholdGB').value) || 20;
+                        config.RemuxSeekConcurrency = parseInt(document.querySelector('#RemuxSeekConcurrency').value, 10) || 3;
+                        config.HardwareAcceleration = document.querySelector('#HardwareAcceleration').value || 'Auto';
+                        config.CancelGraceSeconds = parseInt(document.querySelector('#CancelGraceSeconds').value, 10) || 15;
+
+                        ApiClient.updatePluginConfiguration(pluginId, config).then(function (result) {
+                            Dashboard.processPluginConfigurationUpdateResult(result);
+                        });
+                    });
+                    return false;
+                });
+            })();
+        </script>
+    </div>
+</body>
+</html>
