@@ -4,7 +4,7 @@
   if (window.__jfLiveTrickplayLoaded) return;
   window.__jfLiveTrickplayLoaded = true;
 
-  const POLL_FAST_MS = 1500;
+  const POLL_FAST_MS = 1000;
   const POLL_IDLE_MS = 5000;
   const MISS_RETRY_MS = 1500;
   const MAX_IN_FLIGHT = 2;
@@ -41,6 +41,10 @@
         background: linear-gradient(to top, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.24) 55%, transparent 100%);
         pointer-events: none;
       }
+      .jf-trickplay-bubble.has-chapter::after {
+        height: 54%;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.82) 0%, rgba(0, 0, 0, 0.36) 55%, transparent 100%);
+      }
       .jf-trickplay-img {
         display: block;
         width: 300px;
@@ -48,11 +52,32 @@
         height: auto;
         background: #0d0d0f;
       }
-      .jf-trickplay-time {
+      .jf-trickplay-meta {
         position: absolute;
         left: 14px;
-        bottom: 11px;
+        right: 14px;
+        bottom: 10px;
         z-index: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        pointer-events: none;
+      }
+      .jf-trickplay-chapter {
+        display: none;
+        font-size: 0.82rem;
+        font-weight: 600;
+        line-height: 1.2;
+        color: rgba(255, 255, 255, 0.88);
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .jf-trickplay-bubble.has-chapter .jf-trickplay-chapter {
+        display: block;
+      }
+      .jf-trickplay-time {
         font-size: 0.98rem;
         font-weight: 700;
         line-height: 1.1;
@@ -70,13 +95,17 @@
 
   let pollTimer = null;
   let fetchInFlight = false;
+  let refreshPending = false;
   let currentItemId = null;
+  let lastVideoSrc = '';
   let intervalSec = 10;
   let durationSec = 0;
 
   let bubbleEl = null;
   let imgEl = null;
+  let chapterEl = null;
   let timeEl = null;
+  let currentChapters = [];
   let cachedBubbleWidth = 300;
   let lastLeftPx = -1;
   let lastBottomPx = -1;
@@ -185,13 +214,19 @@
     img.className = 'jf-trickplay-img';
     img.alt = '';
     img.decoding = 'async';
+    const meta = document.createElement('div');
+    meta.className = 'jf-trickplay-meta';
+    const chapter = document.createElement('div');
+    chapter.className = 'jf-trickplay-chapter';
     const time = document.createElement('div');
     time.className = 'jf-trickplay-time';
-    bubble.append(img, time);
+    meta.append(chapter, time);
+    bubble.append(img, meta);
     document.body.appendChild(bubble);
 
     bubbleEl = bubble;
     imgEl = img;
+    chapterEl = chapter;
     timeEl = time;
     cachedBubbleWidth = Math.min(300, Math.round(window.innerWidth * 0.45));
     lastLeftPx = -1;
@@ -296,15 +331,32 @@
     displayedFrameIdx = -1;
   }
 
-  function resetState() {
+  function clearActiveItem() {
     hideBubble(false);
     resetItemCaches();
+    if (imgEl) {
+      imgEl.removeAttribute('src');
+    }
+    if (chapterEl) {
+      chapterEl.textContent = '';
+    }
+    if (bubbleEl) {
+      bubbleEl.classList.remove('has-chapter');
+    }
+    currentItemId = null;
+    currentChapters = [];
+    durationSec = 0;
+  }
+
+  function resetState() {
+    clearActiveItem();
     if (bubbleEl && bubbleEl.parentElement) bubbleEl.remove();
     bubbleEl = null;
     imgEl = null;
+    chapterEl = null;
     timeEl = null;
-    currentItemId = null;
-    durationSec = 0;
+    lastVideoSrc = '';
+    refreshPending = false;
     isDraggingSlider = false;
   }
 
@@ -324,53 +376,149 @@
 
   async function fetchActiveSession() {
     const api = window.ApiClient;
-    if (!api) return null;
+    if (!api) return { ok: false, session: null };
 
     const deviceId = typeof api.deviceId === 'function' ? api.deviceId() : api._deviceId;
     const userId = typeof api.getCurrentUserId === 'function' ? api.getCurrentUserId() : null;
 
+    let anyOk = false;
     let sessions = deviceId ? await querySessions(api, { deviceId }) : null;
+    if (Array.isArray(sessions)) anyOk = true;
     if (!Array.isArray(sessions) || !sessions.some((s) => s && s.NowPlayingItem)) {
       const fallback = await querySessions(api, userId ? { controllableByUserId: userId } : {});
-      if (Array.isArray(fallback) && fallback.length) {
-        sessions = fallback;
+      if (Array.isArray(fallback)) {
+        anyOk = true;
+        if (fallback.length) {
+          sessions = fallback;
+        }
       }
     }
 
-    if (!Array.isArray(sessions) || !sessions.length) return null;
+    if (!Array.isArray(sessions) || !sessions.length) {
+      return { ok: anyOk, session: null };
+    }
 
     if (deviceId) {
       const devLower = String(deviceId).toLowerCase();
       const exact = sessions.find((s) => s && s.DeviceId && String(s.DeviceId).toLowerCase() === devLower && s.NowPlayingItem);
-      if (exact) return exact;
+      if (exact) return { ok: true, session: exact };
     }
     if (userId) {
       const byUser = sessions.find((s) => s && s.UserId === userId && s.NowPlayingItem);
-      if (byUser) return byUser;
+      if (byUser) return { ok: true, session: byUser };
     }
-    return sessions.find((s) => s && s.NowPlayingItem) || null;
+    return { ok: true, session: sessions.find((s) => s && s.NowPlayingItem) || null };
+  }
+
+  function normalizeChapters(chapters) {
+    if (!Array.isArray(chapters) || !chapters.length) return [];
+    const list = [];
+    for (let i = 0; i < chapters.length; i++) {
+      const c = chapters[i];
+      if (!c || typeof c.StartPositionTicks !== 'number' || !isFinite(c.StartPositionTicks)) continue;
+      const name = typeof c.Name === 'string' ? c.Name.trim() : '';
+      list.push({ startSec: c.StartPositionTicks / 10000000, name });
+    }
+    list.sort((a, b) => a.startSec - b.startSec);
+    return list;
+  }
+
+  async function loadItemChapters(api, item) {
+    const fromSession = normalizeChapters(item && item.Chapters);
+    if (fromSession.length) {
+      currentChapters = fromSession;
+      return;
+    }
+    if (!api || !item || !item.Id || typeof api.getItem !== 'function') return;
+    const itemId = item.Id;
+    try {
+      const userId = typeof api.getCurrentUserId === 'function' ? api.getCurrentUserId() : null;
+      if (!userId) return;
+      const fullItem = await api.getItem(userId, itemId);
+      if (currentItemId !== itemId) return;
+      currentChapters = normalizeChapters(fullItem && fullItem.Chapters);
+    } catch (_) {}
+  }
+
+  function getChapterTitle(slider, clampedFrac, hoverSec) {
+    if (slider && typeof slider.getMarkerInfo === 'function') {
+      try {
+        const markers = slider.getMarkerInfo();
+        if (Array.isArray(markers) && markers.length) {
+          let hasFinite = false;
+          let matched = '';
+          for (let i = 0; i < markers.length; i++) {
+            const m = markers[i];
+            if (!m || typeof m.progress !== 'number' || !isFinite(m.progress)) continue;
+            hasFinite = true;
+            if (clampedFrac + 1e-6 >= m.progress) {
+              matched = typeof m.name === 'string' ? m.name.trim() : '';
+            }
+          }
+          if (hasFinite) return matched;
+        }
+      } catch (_) {}
+    }
+
+    if (currentChapters.length) {
+      let matched = '';
+      for (let i = 0; i < currentChapters.length; i++) {
+        const c = currentChapters[i];
+        if (hoverSec + 1e-3 >= c.startSec) {
+          matched = c.name;
+        }
+      }
+      return matched;
+    }
+
+    return '';
+  }
+
+  function requestSessionRefresh() {
+    if (!isPlayerOpen()) return;
+    if (fetchInFlight) {
+      refreshPending = true;
+      return;
+    }
+    refreshSession();
   }
 
   async function refreshSession() {
-    if (fetchInFlight || !isPlayerOpen()) return;
+    if (!isPlayerOpen()) return;
+    if (fetchInFlight) {
+      refreshPending = true;
+      return;
+    }
     fetchInFlight = true;
+    refreshPending = false;
     let attachedNewItem = false;
     try {
       const api = window.ApiClient;
-      const session = await fetchActiveSession();
+      const res = await fetchActiveSession();
+      const session = res && res.session;
       const item = session && session.NowPlayingItem;
-      if (!api || !item || !item.Id) return;
+      if (!api || !item || !item.Id) {
+        if (res && res.ok && currentItemId) {
+          clearActiveItem();
+        }
+        return;
+      }
 
+      if (currentItemId === item.Id) {
+        if (item.RunTimeTicks) {
+          durationSec = item.RunTimeTicks / 10000000;
+        }
+        return;
+      }
+
+      clearActiveItem();
+      currentItemId = item.Id;
       if (item.RunTimeTicks) {
         durationSec = item.RunTimeTicks / 10000000;
       }
-
-      if (currentItemId === item.Id) return;
-
-      resetItemCaches();
-      currentItemId = item.Id;
       intervalSec = 10;
       attachedNewItem = true;
+      loadItemChapters(api, item);
       console.log('[LiveTrickplay] Attached to item', item.Id, item.Name || '');
 
       const mediaSourceId = session.PlayState && session.PlayState.MediaSourceId;
@@ -382,9 +530,9 @@
           ...(mediaSourceId ? { mediaSourceId } : {}),
           positionSeconds: posSec
         });
-        const res = await api.ajax({ type: 'POST', url: startUrl, dataType: 'json' });
-        if (res && res.IntervalSeconds) {
-          intervalSec = Math.max(2, res.IntervalSeconds);
+        const startRes = await api.ajax({ type: 'POST', url: startUrl, dataType: 'json' });
+        if (startRes && startRes.IntervalSeconds) {
+          intervalSec = Math.max(2, startRes.IntervalSeconds);
         }
       } catch (e) {
         try {
@@ -396,7 +544,12 @@
       }
     } finally {
       fetchInFlight = false;
-      scheduleNextPoll();
+      if (refreshPending && isPlayerOpen()) {
+        refreshPending = false;
+        refreshSession();
+      } else {
+        scheduleNextPoll();
+      }
       if (attachedNewItem && pointerActive) {
         updateHoverAt(lastPointerX, lastPointerY, null);
       }
@@ -643,7 +796,7 @@
     }
   }
 
-  function updatePreviewForFraction(sliderRect, fraction, clientX) {
+  function updatePreviewForFraction(slider, sliderRect, fraction, clientX) {
     const api = window.ApiClient;
     if (!api) return;
 
@@ -666,6 +819,18 @@
     isHoveringSlider = true;
     ensureOsdWatch();
     ensureBubble();
+    const chapterTitle = getChapterTitle(slider, clampedFrac, hoverSec);
+    if (chapterTitle) {
+      if (chapterEl.textContent !== chapterTitle) {
+        chapterEl.textContent = chapterTitle;
+      }
+      bubbleEl.classList.add('has-chapter');
+    } else {
+      if (chapterEl.textContent) {
+        chapterEl.textContent = '';
+      }
+      bubbleEl.classList.remove('has-chapter');
+    }
     timeEl.textContent = formatTime(hoverSec);
     positionBubble(sliderRect, clientX);
     requestFrame(frameIndex);
@@ -709,7 +874,7 @@
     }
 
     const fraction = (clientX - sliderRect.left) / sliderRect.width;
-    updatePreviewForFraction(sliderRect, fraction, clientX);
+    updatePreviewForFraction(slider, sliderRect, fraction, clientX);
   }
 
   function onPointerMove(e) {
@@ -757,7 +922,7 @@
     if (!rect.width) return;
 
     const clientX = rect.left + fraction * rect.width;
-    updatePreviewForFraction(rect, fraction, clientX);
+    updatePreviewForFraction(target, rect, fraction, clientX);
   }
 
   function onSliderChange(e) {
@@ -774,8 +939,36 @@
   }
 
   function onVideoEvent(e) {
-    if (e.target && e.target.tagName === 'VIDEO' && isPlayerOpen()) {
-      refreshSession();
+    if (!e.target || e.target.tagName !== 'VIDEO' || !isPlayerOpen()) return;
+    const src = e.target.currentSrc || e.target.src || '';
+    if (src && lastVideoSrc && src !== lastVideoSrc) {
+      clearActiveItem();
+    }
+    if (src) {
+      lastVideoSrc = src;
+    }
+    requestSessionRefresh();
+  }
+
+  function onVideoTransition(e) {
+    if (!e.target || e.target.tagName !== 'VIDEO' || !isPlayerOpen()) return;
+    if (e.type === 'loadstart') {
+      const src = e.target.currentSrc || e.target.src || '';
+      if (src && src === lastVideoSrc) return;
+      lastVideoSrc = src;
+    } else {
+      lastVideoSrc = '';
+    }
+    clearActiveItem();
+    requestSessionRefresh();
+  }
+
+  function onTrackButtonClick(e) {
+    if (!isPlayerOpen() || !e.target || typeof e.target.closest !== 'function') return;
+    if (e.target.closest('.btnNextTrack, .btnPreviousTrack')) {
+      lastVideoSrc = '';
+      clearActiveItem();
+      requestSessionRefresh();
     }
   }
 
@@ -806,8 +999,13 @@
   }
   document.addEventListener('input', onSliderInput, { capture: true, passive: true });
   document.addEventListener('change', onSliderChange, { capture: true, passive: true });
+  document.addEventListener('emptied', onVideoTransition, { capture: true, passive: true });
+  document.addEventListener('ended', onVideoTransition, { capture: true, passive: true });
+  document.addEventListener('loadstart', onVideoTransition, { capture: true, passive: true });
   document.addEventListener('loadedmetadata', onVideoEvent, { capture: true, passive: true });
   document.addEventListener('play', onVideoEvent, { capture: true, passive: true });
+  document.addEventListener('playing', onVideoEvent, { capture: true, passive: true });
+  document.addEventListener('click', onTrackButtonClick, { capture: true, passive: true });
 
   document.documentElement.addEventListener('mouseleave', onDocumentLeave);
   window.addEventListener('blur', onDocumentLeave);
