@@ -55,7 +55,10 @@ public class LiveTrickplayController : ControllerBase
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [Produces("image/jpeg")]
-    public ActionResult GetFrame([FromRoute, Required] Guid itemId, [FromRoute, Required] int index)
+    public async Task<ActionResult> GetFrame(
+        [FromRoute, Required] Guid itemId,
+        [FromRoute, Required] int index,
+        CancellationToken cancellationToken)
     {
         if (index < 0 || index > 100000)
         {
@@ -79,11 +82,21 @@ public class LiveTrickplayController : ControllerBase
             }
 
             // Read into memory with FileShare.ReadWrite so we never lock against an active writer
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            await using var fs = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite,
+                bufferSize: 16384,
+                useAsync: true);
             using var ms = new MemoryStream((int)info.Length);
-            fs.CopyTo(ms);
+            await fs.CopyToAsync(ms, cancellationToken).ConfigureAwait(false);
             Response.Headers.CacheControl = "public, max-age=86400, immutable";
             return File(ms.ToArray(), "image/jpeg");
+        }
+        catch (OperationCanceledException)
+        {
+            return new EmptyResult();
         }
         catch
         {
